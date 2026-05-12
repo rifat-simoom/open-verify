@@ -1,0 +1,7 @@
+bin/
+obj/
+storage/
+uploads/
+
+appsettings.Local.json
+appsettings.*.local.json
