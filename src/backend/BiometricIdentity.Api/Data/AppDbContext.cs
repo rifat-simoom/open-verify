@@ -22,6 +22,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         {
             entity.HasKey(x => x.Id);
             entity.Property(x => x.Status).HasMaxLength(32).IsRequired();
+            entity.Property(x => x.DeclaredDocumentType).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.DeclaredCountryCode).HasMaxLength(8);
             entity.Property(x => x.IdDocumentOriginalFileName).HasMaxLength(260).IsRequired();
             entity.Property(x => x.IdDocumentStoredFileName).HasMaxLength(260).IsRequired();
             entity.Property(x => x.SelfieOriginalFileName).HasMaxLength(260).IsRequired();

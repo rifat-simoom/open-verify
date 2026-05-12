@@ -16,6 +16,18 @@ public sealed class DatabaseInitializer(AppDbContext dbContext) : IDatabaseIniti
 
         await dbContext.Database.ExecuteSqlRawAsync(
             """
+            ALTER TABLE "VerificationRequests"
+            ADD COLUMN IF NOT EXISTS "DeclaredDocumentType" character varying(64) NOT NULL DEFAULT 'passport';
+            """);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
+            ALTER TABLE "VerificationRequests"
+            ADD COLUMN IF NOT EXISTS "DeclaredCountryCode" character varying(8);
+            """);
+
+        await dbContext.Database.ExecuteSqlRawAsync(
+            """
             CREATE TABLE IF NOT EXISTS "PassportValidationResults" (
                 "Id" uuid NOT NULL,
                 "VerificationRequestId" uuid NOT NULL,

@@ -125,6 +125,17 @@ h2 {
   color: #eef4ff;
 }
 
+.upload-card select,
+.upload-card input[type='file'] {
+  width: 100%;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.2);
+  color: #eef4ff;
+  font: inherit;
+}
+
 .upload-title,
 .metric-label {
   display: block;
@@ -168,6 +179,11 @@ h2 {
   color: #ffc4be;
 }
 
+.status-message.review {
+  background: rgba(247, 181, 87, 0.14);
+  color: #ffe3b5;
+}
+
 .status-message.neutral {
   background: rgba(255, 255, 255, 0.04);
 }
@@ -198,6 +214,14 @@ h2 {
   padding: 0.95rem 1rem;
   border-radius: 18px;
   background: rgba(0, 0, 0, 0.2);
+}
+
+.helper-chip,
+.selection-summary {
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.18);
+  color: #cfd7ea;
 }
 
 .file-chip {
@@ -247,6 +271,11 @@ h2 {
 .badge.failed {
   background: rgba(232, 98, 88, 0.14);
   color: #ffc4be;
+}
+
+.badge.review {
+  background: rgba(247, 181, 87, 0.16);
+  color: #ffe3b5;
 }
 
 .metric-grid {

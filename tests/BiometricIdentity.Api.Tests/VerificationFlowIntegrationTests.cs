@@ -27,6 +27,8 @@ public sealed class VerificationFlowIntegrationTests : IClassFixture<Verificatio
     {
         using var client = _factory.CreateClient();
         using var content = new MultipartFormDataContent();
+        content.Add(new StringContent("passport"), "documentType");
+        content.Add(new StringContent("GBR"), "countryCode");
         content.Add(CreateImageContent("id.png"), "idDocument", "id.png");
         content.Add(CreateImageContent("selfie.png"), "selfie", "selfie.png");
 
@@ -37,6 +39,8 @@ public sealed class VerificationFlowIntegrationTests : IClassFixture<Verificatio
         var createPayload = await createResponse.Content.ReadFromJsonAsync<CreateVerificationResponse>();
         Assert.NotNull(createPayload);
         Assert.Equal(VerificationStatus.Completed, createPayload!.Status);
+        Assert.Equal("passport", createPayload.DocumentType);
+        Assert.Equal("GBR", createPayload.CountryCode);
         Assert.NotNull(createPayload.PassportValidation);
         Assert.True(createPayload.PassportValidation!.IsLikelyPassport);
         Assert.NotNull(createPayload.Result);
@@ -47,6 +51,8 @@ public sealed class VerificationFlowIntegrationTests : IClassFixture<Verificatio
         var requestPayload = await requestResponse.Content.ReadFromJsonAsync<VerificationRequestResponse>();
         Assert.NotNull(requestPayload);
         Assert.Equal(VerificationStatus.Completed, requestPayload!.Status);
+        Assert.Equal("passport", requestPayload.DocumentType);
+        Assert.Equal("GBR", requestPayload.CountryCode);
         Assert.NotNull(requestPayload.PassportValidation);
         Assert.Equal("United Kingdom", requestPayload.PassportValidation!.DetectedCountry);
 
@@ -73,6 +79,8 @@ public sealed class VerificationFlowIntegrationTests : IClassFixture<Verificatio
         }).CreateClient();
 
         using var content = new MultipartFormDataContent();
+        content.Add(new StringContent("passport"), "documentType");
+        content.Add(new StringContent("GBR"), "countryCode");
         content.Add(CreateImageContent("id.png"), "idDocument", "id.png");
         content.Add(CreateImageContent("selfie.png"), "selfie", "selfie.png");
 
@@ -85,6 +93,26 @@ public sealed class VerificationFlowIntegrationTests : IClassFixture<Verificatio
         Assert.NotNull(payload.PassportValidation);
         Assert.False(payload.PassportValidation!.IsLikelyPassport);
         Assert.Null(payload.Result);
+    }
+
+    [Fact]
+    public async Task PostVerification_WhenDeclaredCountryDoesNotMatchDetectedCountry_ReturnsReviewRequired()
+    {
+        using var client = _factory.CreateClient();
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent("passport"), "documentType");
+        content.Add(new StringContent("USA"), "countryCode");
+        content.Add(CreateImageContent("id.png"), "idDocument", "id.png");
+        content.Add(CreateImageContent("selfie.png"), "selfie", "selfie.png");
+
+        var response = await client.PostAsync("/api/verifications", content);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var payload = await response.Content.ReadFromJsonAsync<CreateVerificationResponse>();
+        Assert.NotNull(payload);
+        Assert.Equal(VerificationStatus.ReviewRequired, payload!.Status);
+        Assert.Null(payload.Result);
+        Assert.Equal("Declared document metadata requires manual review.", payload.FailureReason);
     }
 
     private static StreamContent CreateImageContent(string fileName)
@@ -117,7 +145,11 @@ public sealed class VerificationApiFactory : WebApplicationFactory<Program>
 
     private sealed class FakeIdentityMlClient : IIdentityMlClient
     {
-        public Task<PassportValidationModel> ValidatePassportAsync(string idDocumentPath, CancellationToken cancellationToken)
+        public Task<PassportValidationModel> ValidatePassportAsync(
+            string idDocumentPath,
+            string documentType,
+            string? countryCode,
+            CancellationToken cancellationToken)
         {
             return Task.FromResult(new PassportValidationModel
             {
@@ -156,7 +188,11 @@ public sealed class VerificationApiFactory : WebApplicationFactory<Program>
 
     internal sealed class InvalidPassportMlClient : IIdentityMlClient
     {
-        public Task<PassportValidationModel> ValidatePassportAsync(string idDocumentPath, CancellationToken cancellationToken)
+        public Task<PassportValidationModel> ValidatePassportAsync(
+            string idDocumentPath,
+            string documentType,
+            string? countryCode,
+            CancellationToken cancellationToken)
         {
             return Task.FromResult(new PassportValidationModel
             {

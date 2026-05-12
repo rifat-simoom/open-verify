@@ -18,6 +18,8 @@ public sealed class VerificationsController(IVerificationService verificationSer
     public async Task<ActionResult<CreateVerificationResponse>> Create(
         IFormFile? idDocument,
         IFormFile? selfie,
+        [FromForm] string? documentType,
+        [FromForm] string? countryCode,
         CancellationToken cancellationToken)
     {
         if (idDocument is null || selfie is null)
@@ -28,13 +30,28 @@ public sealed class VerificationsController(IVerificationService verificationSer
             });
         }
 
+        if (string.IsNullOrWhiteSpace(documentType))
+        {
+            return BadRequest(new ApiErrorResponse
+            {
+                Message = "The 'documentType' field is required."
+            });
+        }
+
         // Production systems should enforce stronger validation, authenticated caller identity,
         // consent capture, rate limiting, and privacy retention controls at this boundary.
-        var result = await verificationService.CreateAsync(idDocument, selfie, cancellationToken);
+        var result = await verificationService.CreateAsync(
+            idDocument,
+            selfie,
+            documentType,
+            countryCode,
+            cancellationToken);
         var response = new CreateVerificationResponse
         {
             VerificationId = result.VerificationId,
             Status = result.Status,
+            DocumentType = result.DocumentType,
+            CountryCode = result.CountryCode,
             FailureReason = result.FailureReason,
             PassportValidation = result.PassportValidation is null
                 ? null

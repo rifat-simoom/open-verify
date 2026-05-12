@@ -32,6 +32,8 @@ type VerificationResult = {
 type VerificationResponse = {
   verificationId: string
   status: string
+  documentType: string
+  countryCode?: string | null
   failureReason?: string | null
   passportValidation?: PassportValidation | null
   result?: VerificationResult | null
@@ -46,12 +48,29 @@ type ApiErrorPayload = {
 
 const apiBaseUrl = import.meta.env.VITE_API_BASE_URL ?? ''
 const progressStages = [
-  'Uploading images',
-  'Validating passport layout and MRZ',
+  'Uploading guided document package',
+  'Validating document metadata and MRZ',
   'Checking biometric similarity',
 ]
+const countryOptions = [
+  { code: 'GBR', label: 'United Kingdom' },
+  { code: 'BGD', label: 'Bangladesh' },
+  { code: 'USA', label: 'United States' },
+  { code: 'CAN', label: 'Canada' },
+  { code: 'DEU', label: 'European Union - Germany' },
+]
+
+const documentOptionsByCountry: Record<string, { value: string; label: string; helper: string }[]> = {
+  GBR: [{ value: 'passport', label: 'Passport', helper: 'Identity page with visible MRZ' }],
+  BGD: [{ value: 'passport', label: 'Passport', helper: 'Identity page with visible MRZ' }],
+  USA: [{ value: 'passport', label: 'Passport', helper: 'Identity page with visible MRZ' }],
+  CAN: [{ value: 'passport', label: 'Passport', helper: 'Identity page with visible MRZ' }],
+  DEU: [{ value: 'passport', label: 'Passport', helper: 'Identity page with visible MRZ' }],
+}
 
 function App() {
+  const [countryCode, setCountryCode] = useState('GBR')
+  const [documentType, setDocumentType] = useState('passport')
   const [idDocument, setIdDocument] = useState<File | null>(null)
   const [selfie, setSelfie] = useState<File | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -77,11 +96,18 @@ function App() {
       setter(event.target.files?.[0] ?? null)
     }
 
+  useEffect(() => {
+    const availableDocumentTypes = documentOptionsByCountry[countryCode] ?? []
+    if (!availableDocumentTypes.some((option) => option.value === documentType)) {
+      setDocumentType(availableDocumentTypes[0]?.value ?? 'passport')
+    }
+  }, [countryCode, documentType])
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     if (!idDocument || !selfie) {
-      setErrorMessage('Choose both a sample passport image and a selfie before submitting.')
+      setErrorMessage('Choose a document image and a selfie before submitting.')
       return
     }
 
@@ -90,6 +116,8 @@ function App() {
     setResponse(null)
 
     const formData = new FormData()
+    formData.append('countryCode', countryCode)
+    formData.append('documentType', documentType)
     formData.append('idDocument', idDocument)
     formData.append('selfie', selfie)
 
@@ -129,6 +157,11 @@ function App() {
 
   const validation = response?.passportValidation ?? null
   const biometricResult = response?.result ?? null
+  const selectedDocumentOptions = documentOptionsByCountry[countryCode] ?? []
+  const selectedCountryLabel =
+    countryOptions.find((option) => option.code === countryCode)?.label ?? countryCode
+  const selectedDocumentLabel =
+    selectedDocumentOptions.find((option) => option.value === documentType)?.label ?? documentType
 
   return (
     <main className="shell">
@@ -136,9 +169,9 @@ function App() {
         <p className="eyebrow">Portfolio MVP</p>
         <h1>Passport validation before biometric face verification.</h1>
         <p className="hero-copy">
-          The workflow now rejects arbitrary uploads by checking for passport-like layout,
-          detecting the MRZ, running OCR, validating ICAO-style checksums, and only then
-          comparing the document face with the selfie.
+          The workflow now starts with declared country and document type, checks for
+          passport-like layout, detects the MRZ, runs OCR, validates ICAO-style checksums,
+          and only then compares the document face with the selfie.
         </p>
         <div className="warning-card">
           <h2>Demo-only controls</h2>
@@ -153,10 +186,43 @@ function App() {
         <form className="verification-form" onSubmit={handleSubmit}>
           <div className="field-grid">
             <label className="upload-card">
-              <span className="upload-title">Upload Passport</span>
-              <span className="upload-copy">Identity page image with visible MRZ</span>
+              <span className="upload-title">Issuing Country</span>
+              <span className="upload-copy">Select the country before capture or upload</span>
+              <select value={countryCode} onChange={(event) => setCountryCode(event.target.value)}>
+                {countryOptions.map((option) => (
+                  <option key={option.code} value={option.code}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="upload-card">
+              <span className="upload-title">Document Type</span>
+              <span className="upload-copy">
+                The current rollout validates passports and is wired for future document types.
+              </span>
+              <select value={documentType} onChange={(event) => setDocumentType(event.target.value)}>
+                {selectedDocumentOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              <span className="helper-chip">
+                {selectedDocumentOptions.find((option) => option.value === documentType)?.helper}
+              </span>
+            </label>
+          </div>
+
+          <div className="field-grid">
+            <label className="upload-card">
+              <span className="upload-title">Upload Document</span>
+              <span className="upload-copy">
+                {selectedDocumentLabel} for {selectedCountryLabel}
+              </span>
               <input accept="image/*" type="file" onChange={handleFileChange(setIdDocument)} />
-              {renderSelectedFile(idDocument, 'Passport image')}
+              {renderSelectedFile(idDocument, 'Document image')}
             </label>
 
             <label className="upload-card">
@@ -205,12 +271,19 @@ function App() {
               <div className="result-meta">
                 <span
                   className={`badge ${
-                    response.status === 'Completed' ? 'success' : 'failed'
+                    response.status === 'Completed' ? 'success' : response.status === 'ReviewRequired' ? 'review' : 'failed'
                   }`}
                 >
                   {response.status}
                 </span>
                 <code>{response.verificationId}</code>
+              </div>
+
+              <div className="selection-summary">
+                <span className="metric-label">Declared route</span>
+                <strong>
+                  {response.documentType} · {response.countryCode ?? 'country not specified'}
+                </strong>
               </div>
 
               {validation ? (
@@ -302,7 +375,11 @@ function App() {
                   <p className="result-message">{biometricResult.message}</p>
                 </>
               ) : (
-                <p className="status-message error">
+                <p
+                  className={`status-message ${
+                    response.status === 'ReviewRequired' ? 'review' : 'error'
+                  }`}
+                >
                   {response.failureReason ??
                     'Biometric verification did not run because passport validation failed.'}
                 </p>

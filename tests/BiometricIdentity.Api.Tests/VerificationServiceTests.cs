@@ -29,12 +29,16 @@ public sealed class VerificationServiceTests
         var result = await service.CreateAsync(
             CreateFormFile("id.png"),
             CreateFormFile("selfie.png"),
+            "passport",
+            "GBR",
             CancellationToken.None);
 
         Assert.Equal(VerificationStatus.Completed, result.Status);
         Assert.NotEqual(Guid.Empty, result.VerificationId);
         Assert.NotNull(result.MatchResult);
         Assert.NotNull(result.PassportValidation);
+        Assert.Equal("passport", result.DocumentType);
+        Assert.Equal("GBR", result.CountryCode);
 
         var request = await dbContext.VerificationRequests
             .Include(x => x.Result)
@@ -43,6 +47,8 @@ public sealed class VerificationServiceTests
             .SingleAsync();
 
         Assert.Equal(VerificationStatus.Completed, request.Status);
+        Assert.Equal("passport", request.DeclaredDocumentType);
+        Assert.Equal("GBR", request.DeclaredCountryCode);
         Assert.True(request.PassportValidationResult!.IsLikelyPassport);
         Assert.Equal("United Kingdom", request.PassportValidationResult.DetectedCountry);
         Assert.Equal(0.91, request.Result!.SimilarityScore, 3);
@@ -77,6 +83,8 @@ public sealed class VerificationServiceTests
         var result = await service.CreateAsync(
             CreateFormFile("id.png"),
             CreateFormFile("selfie.png"),
+            "passport",
+            "GBR",
             CancellationToken.None);
 
         Assert.Equal(VerificationStatus.PassportValidationFailed, result.Status);
@@ -108,6 +116,8 @@ public sealed class VerificationServiceTests
         var result = await service.CreateAsync(
             CreateFormFile("id.png"),
             CreateFormFile("selfie.png"),
+            "passport",
+            "GBR",
             CancellationToken.None);
 
         Assert.Equal(VerificationStatus.Failed, result.Status);
@@ -124,6 +134,35 @@ public sealed class VerificationServiceTests
         Assert.NotNull(request.PassportValidationResult);
         Assert.Equal(4, request.AuditLogs.Count);
         Assert.Contains(request.AuditLogs, x => x.EventType == "VerificationFailed");
+    }
+
+    [Fact]
+    public async Task CreateAsync_WhenDeclaredCountryDoesNotMatchDetectedCountry_MarksReviewRequired()
+    {
+        await using var dbContext = CreateDbContext();
+        var service = new VerificationService(
+            dbContext,
+            new FakeLocalFileStorage(),
+            new FakeIdentityMlClient(CreateValidPassportValidation()),
+            NullLogger<VerificationService>.Instance);
+
+        var result = await service.CreateAsync(
+            CreateFormFile("id.png"),
+            CreateFormFile("selfie.png"),
+            "passport",
+            "USA",
+            CancellationToken.None);
+
+        Assert.Equal(VerificationStatus.ReviewRequired, result.Status);
+        Assert.Equal("Declared document metadata requires manual review.", result.FailureReason);
+        Assert.Null(result.MatchResult);
+
+        var request = await dbContext.VerificationRequests
+            .Include(x => x.AuditLogs)
+            .SingleAsync();
+
+        Assert.Equal(VerificationStatus.ReviewRequired, request.Status);
+        Assert.Contains(request.AuditLogs, x => x.EventType == "DocumentMetadataMismatch");
     }
 
     private static PassportValidationResponse CreateValidPassportValidation()
@@ -183,8 +222,15 @@ public sealed class VerificationServiceTests
         PassportValidationResponse passportValidation,
         FaceMatchResponse? faceMatchResponse = null) : IIdentityMlClient
     {
-        public Task<PassportValidationResponse> ValidatePassportAsync(string idDocumentPath, CancellationToken cancellationToken)
-            => Task.FromResult(passportValidation);
+        public Task<PassportValidationResponse> ValidatePassportAsync(
+            string idDocumentPath,
+            string documentType,
+            string? countryCode,
+            CancellationToken cancellationToken)
+        {
+            Assert.Equal("passport", documentType);
+            return Task.FromResult(passportValidation);
+        }
 
         public Task<FaceMatchResponse> MatchFacesAsync(string idDocumentPath, string selfiePath, CancellationToken cancellationToken)
             => Task.FromResult(faceMatchResponse ?? new FaceMatchResponse
@@ -199,7 +245,11 @@ public sealed class VerificationServiceTests
         PassportValidationResponse passportValidation,
         string message) : IIdentityMlClient
     {
-        public Task<PassportValidationResponse> ValidatePassportAsync(string idDocumentPath, CancellationToken cancellationToken)
+        public Task<PassportValidationResponse> ValidatePassportAsync(
+            string idDocumentPath,
+            string documentType,
+            string? countryCode,
+            CancellationToken cancellationToken)
             => Task.FromResult(passportValidation);
 
         public Task<FaceMatchResponse> MatchFacesAsync(string idDocumentPath, string selfiePath, CancellationToken cancellationToken)

@@ -23,8 +23,14 @@ public sealed class VerificationService(
     public async Task<VerificationProcessingResult> CreateAsync(
         IFormFile idDocument,
         IFormFile selfie,
+        string documentType,
+        string? countryCode,
         CancellationToken cancellationToken)
     {
+        var normalizedDocumentType = documentType.Trim().ToLowerInvariant();
+        var normalizedCountryCode = string.IsNullOrWhiteSpace(countryCode)
+            ? null
+            : countryCode.Trim().ToUpperInvariant();
         var storedIdDocument = await fileStorage.SaveAsync(idDocument, cancellationToken);
         var storedSelfie = await fileStorage.SaveAsync(selfie, cancellationToken);
 
@@ -32,6 +38,8 @@ public sealed class VerificationService(
         {
             Id = Guid.NewGuid(),
             Status = VerificationStatus.ValidatingPassport,
+            DeclaredDocumentType = normalizedDocumentType,
+            DeclaredCountryCode = normalizedCountryCode,
             IdDocumentOriginalFileName = storedIdDocument.OriginalFileName,
             IdDocumentStoredFileName = storedIdDocument.StoredFileName,
             SelfieOriginalFileName = storedSelfie.OriginalFileName,
@@ -39,7 +47,10 @@ public sealed class VerificationService(
             CreatedAtUtc = DateTime.UtcNow
         };
 
-        verificationRequest.AuditLogs.Add(CreateAuditLog(verificationRequest.Id, "VerificationRequested", "Verification request created."));
+        verificationRequest.AuditLogs.Add(CreateAuditLog(
+            verificationRequest.Id,
+            "VerificationRequested",
+            $"Verification request created. DocumentType={normalizedDocumentType}, CountryCode={normalizedCountryCode ?? "unspecified"}."));
 
         dbContext.VerificationRequests.Add(verificationRequest);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -48,7 +59,13 @@ public sealed class VerificationService(
         {
             var passportValidation = await identityMlClient.ValidatePassportAsync(
                 storedIdDocument.AbsolutePath,
+                normalizedDocumentType,
+                normalizedCountryCode,
                 cancellationToken);
+            passportValidation = EnrichValidationWithDeclaredMetadata(
+                passportValidation,
+                normalizedDocumentType,
+                normalizedCountryCode);
 
             var persistedPassportValidation = new PassportValidationResult
             {
@@ -94,6 +111,31 @@ public sealed class VerificationService(
                 {
                     VerificationId = verificationRequest.Id,
                     Status = verificationRequest.Status,
+                    DocumentType = normalizedDocumentType,
+                    CountryCode = normalizedCountryCode,
+                    FailureReason = verificationRequest.FailureReason,
+                    PassportValidation = passportValidation
+                };
+            }
+
+            if (RequiresReview(passportValidation, normalizedCountryCode))
+            {
+                verificationRequest.Status = VerificationStatus.ReviewRequired;
+                verificationRequest.CompletedAtUtc = DateTime.UtcNow;
+                verificationRequest.FailureReason = "Declared document metadata requires manual review.";
+                dbContext.AuditLogs.Add(CreateAuditLog(
+                    verificationRequest.Id,
+                    "DocumentMetadataMismatch",
+                    $"Declared country '{normalizedCountryCode}' did not match detected country code '{passportValidation.IssuingCountryCode ?? "unknown"}'."));
+
+                await dbContext.SaveChangesAsync(cancellationToken);
+
+                return new VerificationProcessingResult
+                {
+                    VerificationId = verificationRequest.Id,
+                    Status = verificationRequest.Status,
+                    DocumentType = normalizedDocumentType,
+                    CountryCode = normalizedCountryCode,
                     FailureReason = verificationRequest.FailureReason,
                     PassportValidation = passportValidation
                 };
@@ -135,6 +177,8 @@ public sealed class VerificationService(
             {
                 VerificationId = verificationRequest.Id,
                 Status = verificationRequest.Status,
+                DocumentType = normalizedDocumentType,
+                CountryCode = normalizedCountryCode,
                 PassportValidation = passportValidation,
                 MatchResult = faceMatchResponse
             };
@@ -157,6 +201,8 @@ public sealed class VerificationService(
             {
                 VerificationId = verificationRequest.Id,
                 Status = verificationRequest.Status,
+                DocumentType = normalizedDocumentType,
+                CountryCode = normalizedCountryCode,
                 FailureReason = verificationRequest.FailureReason,
                 PassportValidation = await GetStoredPassportValidationAsync(verificationRequest.Id, cancellationToken)
             };
@@ -171,6 +217,8 @@ public sealed class VerificationService(
             {
                 Id = x.Id,
                 Status = x.Status,
+                DocumentType = x.DeclaredDocumentType,
+                CountryCode = x.DeclaredCountryCode,
                 IdDocumentFileName = x.IdDocumentOriginalFileName,
                 SelfieFileName = x.SelfieOriginalFileName,
                 CreatedAtUtc = x.CreatedAtUtc,
@@ -274,5 +322,52 @@ public sealed class VerificationService(
             Details = details,
             CreatedAtUtc = DateTime.UtcNow
         };
+    }
+
+    private static PassportValidationModel EnrichValidationWithDeclaredMetadata(
+        PassportValidationModel validation,
+        string documentType,
+        string? countryCode)
+    {
+        var messages = validation.ValidationMessages.ToList();
+
+        if (!string.Equals(documentType, "passport", StringComparison.OrdinalIgnoreCase))
+        {
+            messages.Add($"Declared document type '{documentType}' is not yet supported by the current validation policy.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(countryCode))
+        {
+            messages.Add($"Declared issuing country: {countryCode}.");
+        }
+
+        return new PassportValidationModel
+        {
+            IsLikelyPassport = validation.IsLikelyPassport,
+            DetectedCountry = validation.DetectedCountry,
+            IssuingCountryCode = validation.IssuingCountryCode,
+            MrzDetected = validation.MrzDetected,
+            ChecksumValid = validation.ChecksumValid,
+            ConfidenceScore = validation.ConfidenceScore,
+            ValidationMessages = messages.ToArray(),
+            DocumentType = validation.DocumentType,
+            PassportNumber = validation.PassportNumber,
+            DateOfBirth = validation.DateOfBirth,
+            ExpirationDate = validation.ExpirationDate,
+            HolderSurname = validation.HolderSurname,
+            HolderGivenNames = validation.HolderGivenNames,
+            NationalityCode = validation.NationalityCode,
+            RawMrz = validation.RawMrz
+        };
+    }
+
+    private static bool RequiresReview(PassportValidationModel validation, string? countryCode)
+    {
+        if (string.IsNullOrWhiteSpace(countryCode) || string.IsNullOrWhiteSpace(validation.IssuingCountryCode))
+        {
+            return false;
+        }
+
+        return !string.Equals(countryCode, validation.IssuingCountryCode, StringComparison.OrdinalIgnoreCase);
     }
 }

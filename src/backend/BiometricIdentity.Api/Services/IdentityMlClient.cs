@@ -15,10 +15,16 @@ public sealed class IdentityMlClient(HttpClient httpClient) : IIdentityMlClient
 
     public async Task<PassportValidationResponse> ValidatePassportAsync(
         string idDocumentPath,
+        string documentType,
+        string? countryCode,
         CancellationToken cancellationToken)
     {
         using var form = new MultipartFormDataContent();
-        form.Add(new StringContent("passport"), "documentType");
+        form.Add(new StringContent(documentType), "documentType");
+        if (!string.IsNullOrWhiteSpace(countryCode))
+        {
+            form.Add(new StringContent(countryCode), "countryCode");
+        }
         form.Add(CreateFileContent(idDocumentPath), "idDocument", Path.GetFileName(idDocumentPath));
 
         using var response = await httpClient.PostAsync("/validate-document", form, cancellationToken);

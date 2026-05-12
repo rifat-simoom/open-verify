@@ -4,6 +4,8 @@ public sealed class VerificationRequest
 {
     public Guid Id { get; set; }
     public string Status { get; set; } = "Pending";
+    public string DeclaredDocumentType { get; set; } = "passport";
+    public string? DeclaredCountryCode { get; set; }
     public string IdDocumentOriginalFileName { get; set; } = string.Empty;
     public string IdDocumentStoredFileName { get; set; } = string.Empty;
     public string SelfieOriginalFileName { get; set; } = string.Empty;
