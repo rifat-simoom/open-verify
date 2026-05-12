@@ -1,11 +1,13 @@
 from functools import lru_cache
 
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, status
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, status
 
 from app.schemas import ErrorResponse, FaceMatchResponse, PassportValidationResponse
+from app.services.document_validation import DocumentValidationRequest, DocumentValidationService
 from app.services.face_matcher import (
     FaceDetectionError,
     MatcherUnavailableError,
+    PassportValidationOutcome,
     PassportValidationError,
 )
 from app.services.insightface_matcher import InsightFaceMatcher
@@ -29,6 +31,11 @@ def get_face_matcher() -> InsightFaceMatcher:
 @lru_cache
 def get_passport_validator() -> PassportValidatorService:
     return PassportValidatorService()
+
+
+@lru_cache
+def get_document_validator() -> DocumentValidationService:
+    return DocumentValidationService([get_passport_validator()])
 
 
 @app.get("/health")
@@ -94,6 +101,46 @@ async def validate_passport(
             detail={"message": str(exc)},
         ) from exc
 
+    return _build_passport_validation_response(outcome)
+
+
+@app.post(
+    "/validate-document",
+    response_model=PassportValidationResponse,
+    responses={
+        422: {"model": ErrorResponse},
+        503: {"model": ErrorResponse},
+    },
+)
+async def validate_document(
+    idDocument: UploadFile = File(...),
+    documentType: str = Form(...),
+    countryCode: str | None = Form(None),
+    validator: DocumentValidationService = Depends(get_document_validator),
+) -> PassportValidationResponse:
+    try:
+        outcome = validator.validate(
+            DocumentValidationRequest(
+                id_document_bytes=await idDocument.read(),
+                document_type=documentType,
+                country_code=countryCode,
+            )
+        )
+    except PassportValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"message": str(exc)},
+        ) from exc
+    except MatcherUnavailableError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"message": str(exc)},
+        ) from exc
+
+    return _build_passport_validation_response(outcome)
+
+
+def _build_passport_validation_response(outcome: PassportValidationOutcome) -> PassportValidationResponse:
     return PassportValidationResponse(
         isLikelyPassport=outcome.is_likely_passport,
         detectedCountry=outcome.detected_country,

@@ -1,38 +1,30 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from functools import cached_property
-import re
 
 from app.config import settings
+from app.services.document_validation import DocumentValidationRequest
 from app.services.face_matcher import (
     MatcherUnavailableError,
-    PassportValidationError,
     PassportValidationOutcome,
 )
-
-
-@dataclass(frozen=True)
-class MrzParseResult:
-    document_type: str
-    issuing_country_code: str
-    detected_country: str | None
-    passport_number: str
-    birth_date: str
-    expiration_date: str
-    holder_surname: str | None
-    holder_given_names: str | None
-    nationality_code: str
-    checksum_valid: bool
-    raw_mrz: str
+from app.services.passport_validation_components import (
+    DocumentImageDecoder,
+    MrzParseResult,
+    MrzOcrReader,
+    MrzRegionDetector,
+    PassportDecisionEngine,
+    PassportImageQualityAnalyzer,
+    Td3PassportMrzParser,
+)
 
 
 class PassportValidatorService:
     """Passport-focused validation pipeline.
 
-    Keep this class as a coordinator. As support grows beyond passports, the image
-    quality checks, OCR, MRZ parsing, and policy decisions should move into smaller
-    collaborators that can be recomposed per country and document type.
+    The public contract stays passport-oriented for the current MVP, but the
+    implementation is now decomposed so document-specific strategies can reuse
+    quality, OCR, parsing, and policy pieces over time.
     """
 
     def __init__(self) -> None:
@@ -53,443 +45,59 @@ class PassportValidatorService:
 
         return {"cv2": cv2, "np": np, "pytesseract": pytesseract}
 
+    @cached_property
+    def _image_decoder(self) -> DocumentImageDecoder:
+        return DocumentImageDecoder(self._runtime["cv2"], self._runtime["np"])
+
+    @cached_property
+    def _quality_analyzer(self) -> PassportImageQualityAnalyzer:
+        return PassportImageQualityAnalyzer(
+            self._runtime["cv2"],
+            blur_threshold=self._blur_threshold,
+            min_dimension=self._min_dimension,
+        )
+
+    @cached_property
+    def _mrz_region_detector(self) -> MrzRegionDetector:
+        return MrzRegionDetector(self._runtime["cv2"])
+
+    @cached_property
+    def _mrz_ocr_reader(self) -> MrzOcrReader:
+        return MrzOcrReader(self._runtime["cv2"], self._runtime["pytesseract"])
+
+    @cached_property
+    def _mrz_parser(self) -> Td3PassportMrzParser:
+        return Td3PassportMrzParser()
+
+    @cached_property
+    def _decision_engine(self) -> PassportDecisionEngine:
+        return PassportDecisionEngine(self._confidence_threshold)
+
+    def supports(self, document_type: str, country_code: str | None) -> bool:
+        del country_code
+        return document_type in {"passport", "travel_passport", "passport_identity_page"}
+
+    def validate_document(self, request: DocumentValidationRequest) -> PassportValidationOutcome:
+        return self.validate(request.id_document_bytes)
+
     def validate(self, id_document_bytes: bytes) -> PassportValidationOutcome:
-        # This method currently orchestrates the full passport flow. Long term it
-        # should compose reusable signal extractors and a document-specific policy.
-        cv2 = self._runtime["cv2"]
-        np = self._runtime["np"]
+        document = self._image_decoder.decode(id_document_bytes)
+        quality = self._quality_analyzer.assess(document)
 
-        image_array = np.frombuffer(id_document_bytes, dtype=np.uint8)
-        image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
-        if image is None:
-            raise PassportValidationError("Uploaded ID document image could not be decoded.")
-
-        height, width = image.shape[:2]
-        validation_messages: list[str] = []
-
-        if min(height, width) < self._min_dimension:
-            validation_messages.append("Document dimensions are too small for reliable passport validation.")
-
-        aspect_ratio = width / max(height, 1)
-        aspect_ratio_score = 1.0 if 1.20 <= aspect_ratio <= 1.65 else 0.0
-        if not aspect_ratio_score:
-            validation_messages.append("Document dimensions are unrealistic for a passport identity page.")
-
-        blur_score, blur_metric = self._calculate_blur_score(image)
-        if blur_score == 0.0:
-            validation_messages.append(
-                f"Image appears blurry for OCR processing (variance={blur_metric:.2f})."
-            )
-
-        mrz_crop = self._detect_mrz_region(image)
+        mrz_crop = self._mrz_region_detector.detect(document.image)
         mrz_region_detected = mrz_crop is not None
         if not mrz_region_detected:
-            mrz_crop = image[int(height * 0.62) :, :]
+            mrz_crop = document.image[int(document.height * 0.62) :, :]
 
-        ocr_lines, ocr_confidence = self._extract_mrz_lines(mrz_crop)
-        parse_result = self._parse_td3_passport_mrz(ocr_lines)
-        mrz_detected = mrz_region_detected or parse_result is not None or len(ocr_lines) >= 2
-        if not mrz_detected:
-            validation_messages.append("No MRZ candidate was found near the bottom of the document.")
+        mrz_extraction = self._mrz_ocr_reader.read(mrz_crop, mrz_region_detected)
+        parse_result = self._mrz_parser.parse_td3_passport_mrz(mrz_extraction.lines)
 
-        ocr_score = min(max(ocr_confidence / 85.0, 0.0), 1.0)
-        if ocr_confidence < 40 and parse_result is None:
-            validation_messages.append(
-                f"OCR confidence is too low for reliable MRZ parsing ({ocr_confidence:.2f})."
-            )
-
-        if parse_result is None:
-            validation_messages.append("MRZ text does not satisfy ICAO TD3 passport formatting rules.")
-
-        checksum_valid = parse_result.checksum_valid if parse_result else False
-        if parse_result and not checksum_valid:
-            validation_messages.append("MRZ checksum validation failed for one or more key passport fields.")
-
-        country_supported = parse_result is not None and parse_result.detected_country is not None
-        if parse_result and not country_supported:
-            validation_messages.append(
-                f"Issuing country code '{parse_result.issuing_country_code}' is outside the demo support set."
-            )
-
-        if parse_result and parse_result.detected_country:
-            validation_messages.append(f"Detected issuing country: {parse_result.detected_country}.")
-
-        layout_score = 1.0 if mrz_detected and parse_result is not None else 0.0
-        confidence_score = round(
-            (aspect_ratio_score * 0.18)
-            + (blur_score * 0.12)
-            + (layout_score * 0.25)
-            + (ocr_score * 0.20)
-            + (1.0 if checksum_valid else 0.0) * 0.25,
-            4,
+        return self._decision_engine.build_outcome(
+            document=document,
+            quality=quality,
+            mrz_extraction=mrz_extraction,
+            parse_result=parse_result,
         )
-
-        is_likely_passport = bool(
-            mrz_detected
-            and parse_result is not None
-            and checksum_valid
-            and country_supported
-            and confidence_score >= self._confidence_threshold
-            and blur_score > 0.0
-            and aspect_ratio_score > 0.0
-            and (ocr_confidence >= 40 or checksum_valid)
-        )
-
-        if is_likely_passport:
-            validation_messages.insert(0, "Passport heuristics passed for this demo workflow.")
-        else:
-            validation_messages.insert(0, "Document failed passport validation heuristics.")
-
-        return PassportValidationOutcome(
-            is_likely_passport=is_likely_passport,
-            detected_country=parse_result.detected_country if parse_result else None,
-            issuing_country_code=parse_result.issuing_country_code if parse_result else None,
-            mrz_detected=mrz_detected,
-            checksum_valid=checksum_valid,
-            confidence_score=confidence_score,
-            validation_messages=validation_messages,
-            document_type=parse_result.document_type if parse_result else None,
-            passport_number=parse_result.passport_number if parse_result else None,
-            date_of_birth=parse_result.birth_date if parse_result else None,
-            expiration_date=parse_result.expiration_date if parse_result else None,
-            holder_surname=parse_result.holder_surname if parse_result else None,
-            holder_given_names=parse_result.holder_given_names if parse_result else None,
-            nationality_code=parse_result.nationality_code if parse_result else None,
-            raw_mrz=parse_result.raw_mrz if parse_result else "\n".join(ocr_lines) if ocr_lines else None,
-        )
-
-    def _calculate_blur_score(self, image) -> tuple[float, float]:
-        cv2 = self._runtime["cv2"]
-        grayscale = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-        variance = float(cv2.Laplacian(grayscale, cv2.CV_64F).var())
-        return (1.0 if variance >= self._blur_threshold else 0.0, variance)
-
-    def _detect_mrz_region(self, image):
-        cv2 = self._runtime["cv2"]
-        width = image.shape[1]
-        scale = 1100.0 / max(width, 1)
-        resized = cv2.resize(image, None, fx=scale, fy=scale) if scale != 1.0 else image.copy()
-        grayscale = cv2.cvtColor(resized, cv2.COLOR_BGR2GRAY)
-        rect_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (25, 7))
-        sq_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (21, 21))
-
-        blackhat = cv2.morphologyEx(grayscale, cv2.MORPH_BLACKHAT, rect_kernel)
-        gradient = cv2.Sobel(blackhat, ddepth=cv2.CV_32F, dx=1, dy=0, ksize=-1)
-        gradient = cv2.convertScaleAbs(gradient)
-        gradient = cv2.GaussianBlur(gradient, (3, 3), 0)
-        gradient = cv2.morphologyEx(gradient, cv2.MORPH_CLOSE, rect_kernel)
-        _, threshold = cv2.threshold(gradient, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU)
-        threshold = cv2.morphologyEx(threshold, cv2.MORPH_CLOSE, sq_kernel)
-        threshold = cv2.erode(threshold, None, iterations=2)
-        threshold = cv2.dilate(threshold, None, iterations=2)
-
-        contours, _ = cv2.findContours(threshold, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        candidates: list[tuple[float, tuple[int, int, int, int]]] = []
-        image_height, image_width = threshold.shape[:2]
-
-        for contour in contours:
-            x, y, w, h = cv2.boundingRect(contour)
-            if y < image_height * 0.45:
-                continue
-            if w < image_width * 0.45:
-                continue
-            if h < image_height * 0.06 or h > image_height * 0.32:
-                continue
-
-            aspect_ratio = w / max(h, 1)
-            if aspect_ratio < 5.0:
-                continue
-
-            coverage = (w * h) / max(image_height * image_width, 1)
-            candidates.append((coverage, (x, y, w, h)))
-
-        if not candidates:
-            return None
-
-        _, (x, y, w, h) = max(candidates, key=lambda item: item[0])
-        padding_x = int(w * 0.03)
-        padding_y = int(h * 0.25)
-        x1 = max(x - padding_x, 0)
-        y1 = max(y - padding_y, 0)
-        x2 = min(x + w + padding_x, image_width)
-        y2 = min(y + h + padding_y, image_height)
-        crop = resized[y1:y2, x1:x2]
-        return crop
-
-    def _extract_mrz_lines(self, mrz_crop) -> tuple[list[str], float]:
-        cv2 = self._runtime["cv2"]
-        pytesseract = self._runtime["pytesseract"]
-
-        grayscale = cv2.cvtColor(mrz_crop, cv2.COLOR_BGR2GRAY)
-        grayscale = cv2.resize(grayscale, None, fx=2.5, fy=2.5, interpolation=cv2.INTER_CUBIC)
-        _, threshold = cv2.threshold(
-            grayscale, 0, 255, cv2.THRESH_BINARY | cv2.THRESH_OTSU
-        )
-
-        config = (
-            "--oem 3 --psm 6 "
-            "-c tessedit_char_whitelist=ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789<"
-        )
-
-        data = pytesseract.image_to_data(
-            threshold, config=config, output_type=pytesseract.Output.DICT
-        )
-        text = pytesseract.image_to_string(threshold, config=config)
-
-        confidences = [
-            float(confidence)
-            for confidence in data.get("conf", [])
-            if confidence not in {"-1", ""} and float(confidence) >= 0
-        ]
-        mean_confidence = sum(confidences) / len(confidences) if confidences else 0.0
-
-        lines = []
-        for raw_line in text.splitlines():
-            normalized = re.sub(r"[^A-Z0-9<]", "", raw_line.upper())
-            if len(normalized) >= 30:
-                lines.append(normalized)
-
-        if len(lines) > 2:
-            lines = sorted(lines, key=len, reverse=True)[:2]
-
-        lines = self._normalize_ocr_lines(lines)
-        return lines, mean_confidence
-
-    def _normalize_ocr_lines(self, lines: list[str]) -> list[str]:
-        if len(lines) == 2 and not lines[0].startswith("P<") and lines[1].startswith("P<"):
-            lines = [lines[1], lines[0]]
-
-        normalized_lines: list[str] = []
-        for index, line in enumerate(lines):
-            if index == 1:
-                normalized_lines.append(self._normalize_second_mrz_line(line))
-            else:
-                normalized_lines.append(line[:44].ljust(44, "<"))
-
-        return normalized_lines
-
-    @staticmethod
-    def _normalize_second_mrz_line(line: str) -> str:
-        if len(line) >= 44:
-            return line[:44]
-
-        return line.ljust(44, "<")
 
     def _parse_td3_passport_mrz(self, lines: list[str]) -> MrzParseResult | None:
-        if len(lines) != 2:
-            return None
-
-        line1, line2 = lines
-        if len(line1) != 44 or len(line2) < 43:
-            return None
-        if not line1.startswith("P<"):
-            return None
-        if not re.fullmatch(r"[A-Z0-9<]{44}", line1):
-            return None
-        if not re.fullmatch(r"[A-Z0-9<]{43,44}", line2):
-            return None
-
-        normalized_line2 = self._repair_and_normalize_second_line(line2)
-        if normalized_line2 is None:
-            return None
-
-        issuing_country_code = line1[2:5]
-        document_type = line1[0]
-        names_field = line1[5:]
-        passport_number = normalized_line2[0:9]
-        passport_number_check = normalized_line2[9]
-        nationality_code = normalized_line2[10:13]
-        birth_date = normalized_line2[13:19]
-        birth_check = normalized_line2[19]
-        expiration_date = normalized_line2[21:27]
-        expiration_check = normalized_line2[27]
-
-        if not (birth_date.isdigit() and expiration_date.isdigit()):
-            return None
-
-        checksum_valid = all(
-            [
-                self._validate_checksum(passport_number, passport_number_check),
-                self._validate_checksum(birth_date, birth_check),
-                self._validate_checksum(expiration_date, expiration_check),
-            ]
-        )
-
-        surname, given_names = self._parse_names(names_field)
-
-        return MrzParseResult(
-            document_type=document_type,
-            issuing_country_code=issuing_country_code,
-            detected_country=self._detect_country(issuing_country_code),
-            passport_number=passport_number.replace("<", ""),
-            birth_date=self._format_mrz_date(birth_date),
-            expiration_date=self._format_mrz_date(expiration_date),
-            holder_surname=surname,
-            holder_given_names=given_names,
-            nationality_code=nationality_code.replace("<", ""),
-            checksum_valid=checksum_valid,
-            raw_mrz=f"{line1}\n{normalized_line2}",
-        )
-
-    def _repair_and_normalize_second_line(self, line: str) -> str | None:
-        candidates = self._generate_second_line_candidates(line)
-        for candidate in candidates:
-            normalized = self._normalize_second_line_fields(candidate)
-            if normalized is None:
-                continue
-
-            passport_number = normalized[0:9]
-            passport_number_check = normalized[9]
-            nationality_code = normalized[10:13]
-            birth_date = normalized[13:19]
-            birth_check = normalized[19]
-            sex = normalized[20]
-            expiration_date = normalized[21:27]
-            expiration_check = normalized[27]
-
-            if nationality_code not in self._supported_country_codes():
-                continue
-            if sex not in {"M", "F", "X", "<"}:
-                continue
-            if not (birth_date.isdigit() and expiration_date.isdigit()):
-                continue
-            if not all(
-                [
-                    self._validate_checksum(passport_number, passport_number_check),
-                    self._validate_checksum(birth_date, birth_check),
-                    self._validate_checksum(expiration_date, expiration_check),
-                ]
-            ):
-                continue
-
-            return normalized
-
-        return None
-
-    def _generate_second_line_candidates(self, line: str) -> list[str]:
-        padded = line.ljust(44, "<")[:44]
-        candidates = [padded]
-
-        original = line[:44]
-        for index in range(max(0, len(original) - 6)):
-            if 10 <= index <= 15:
-                candidates.append((original[:index] + original[index + 1 :]).ljust(44, "<")[:44])
-
-        # Deduplicate while preserving order.
-        return list(dict.fromkeys(candidates))
-
-    def _normalize_second_line_fields(self, line: str) -> str | None:
-        if len(line) != 44:
-            return None
-
-        chars = list(line)
-        for index in [9, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 24, 25, 26, 27]:
-            chars[index] = self._normalize_digit_character(chars[index])
-
-        for index in [10, 11, 12]:
-            chars[index] = self._normalize_alpha_character(chars[index])
-
-        chars[20] = {"K": "M", "H": "M"}.get(chars[20], chars[20])
-        return "".join(chars)
-
-    @staticmethod
-    def _validate_checksum(value: str, check_digit: str) -> bool:
-        if not check_digit.isdigit():
-            return False
-
-        total = 0
-        weights = (7, 3, 1)
-        for index, character in enumerate(value):
-            total += PassportValidatorService._mrz_character_value(character) * weights[index % 3]
-        return total % 10 == int(check_digit)
-
-    @staticmethod
-    def _mrz_character_value(character: str) -> int:
-        if character.isdigit():
-            return int(character)
-        if "A" <= character <= "Z":
-            return ord(character) - 55
-        if character == "<":
-            return 0
-        return 0
-
-    @staticmethod
-    def _parse_names(names_field: str) -> tuple[str | None, str | None]:
-        parts = names_field.split("<<", 1)
-        surname = parts[0].replace("<", " ").strip() or None
-        given_names = parts[1].replace("<", " ").strip() if len(parts) > 1 else None
-        return surname, given_names or None
-
-    @staticmethod
-    def _format_mrz_date(value: str) -> str:
-        return f"20{value[0:2]}-{value[2:4]}-{value[4:6]}" if int(value[0:2]) < 40 else f"19{value[0:2]}-{value[2:4]}-{value[4:6]}"
-
-    @staticmethod
-    def _detect_country(code: str) -> str | None:
-        supported = {
-            "GBR": "United Kingdom",
-            "BGD": "Bangladesh",
-            "USA": "United States",
-            "CAN": "Canada",
-            "AUT": "European Union - Austria",
-            "BEL": "European Union - Belgium",
-            "BGR": "European Union - Bulgaria",
-            "HRV": "European Union - Croatia",
-            "CYP": "European Union - Cyprus",
-            "CZE": "European Union - Czech Republic",
-            "DNK": "European Union - Denmark",
-            "EST": "European Union - Estonia",
-            "FIN": "European Union - Finland",
-            "FRA": "European Union - France",
-            "DEU": "European Union - Germany",
-            "GRC": "European Union - Greece",
-            "HUN": "European Union - Hungary",
-            "IRL": "European Union - Ireland",
-            "ITA": "European Union - Italy",
-            "LVA": "European Union - Latvia",
-            "LTU": "European Union - Lithuania",
-            "LUX": "European Union - Luxembourg",
-            "MLT": "European Union - Malta",
-            "NLD": "European Union - Netherlands",
-            "POL": "European Union - Poland",
-            "PRT": "European Union - Portugal",
-            "ROU": "European Union - Romania",
-            "SVK": "European Union - Slovakia",
-            "SVN": "European Union - Slovenia",
-            "ESP": "European Union - Spain",
-            "SWE": "European Union - Sweden",
-        }
-        return supported.get(code)
-
-    @staticmethod
-    def _supported_country_codes() -> set[str]:
-        return {
-            "GBR", "BGD", "USA", "CAN", "AUT", "BEL", "BGR", "HRV", "CYP", "CZE",
-            "DNK", "EST", "FIN", "FRA", "DEU", "GRC", "HUN", "IRL", "ITA", "LVA",
-            "LTU", "LUX", "MLT", "NLD", "POL", "PRT", "ROU", "SVK", "SVN", "ESP", "SWE",
-        }
-
-    @staticmethod
-    def _normalize_alpha_character(character: str) -> str:
-        return {
-            "0": "O",
-            "1": "I",
-            "2": "Z",
-            "5": "S",
-            "6": "G",
-            "8": "B",
-        }.get(character, character)
-
-    @staticmethod
-    def _normalize_digit_character(character: str) -> str:
-        return {
-            "O": "0",
-            "Q": "0",
-            "D": "0",
-            "U": "0",
-            "I": "1",
-            "L": "1",
-            "Z": "2",
-            "S": "5",
-            "B": "8",
-        }.get(character, character)
+        return self._mrz_parser.parse_td3_passport_mrz(lines)

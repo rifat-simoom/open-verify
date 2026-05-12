@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
-from app.main import app, get_face_matcher, get_passport_validator
+from app.main import app, get_document_validator, get_face_matcher, get_passport_validator
+from app.services.document_validation import DocumentValidationRequest
 from app.services.face_matcher import (
     FaceDetectionError,
     MatchOutcome,
@@ -50,6 +51,30 @@ class StubPassportValidator:
             raw_mrz="P<GBRDOE<<JANE<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n1234567897GBR9001012F3001019<<<<<<<<<<<<<<00"
             if self.is_valid
             else None,
+        )
+
+
+class StubDocumentValidator:
+    def validate(self, request: DocumentValidationRequest) -> PassportValidationOutcome:
+        assert request.document_type == "passport"
+        assert request.country_code == "GBR"
+
+        return PassportValidationOutcome(
+            is_likely_passport=True,
+            detected_country="United Kingdom",
+            issuing_country_code="GBR",
+            mrz_detected=True,
+            checksum_valid=True,
+            confidence_score=0.92,
+            validation_messages=["Passport heuristics passed for this demo workflow."],
+            document_type="P",
+            passport_number="123456789",
+            date_of_birth="1990-01-01",
+            expiration_date="2030-01-01",
+            holder_surname="DOE",
+            holder_given_names="JANE",
+            nationality_code="GBR",
+            raw_mrz="P<GBRDOE<<JANE<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n1234567897GBR9001012F3001019<<<<<<<<<<<<<<00",
         )
 
 
@@ -122,5 +147,22 @@ def test_validate_passport_returns_expected_shape() -> None:
         "nationalityCode": "GBR",
         "rawMrz": "P<GBRDOE<<JANE<<<<<<<<<<<<<<<<<<<<<<<<<<<<\n1234567897GBR9001012F3001019<<<<<<<<<<<<<<00",
     }
+
+    app.dependency_overrides.clear()
+
+
+def test_validate_document_routes_using_declared_document_type() -> None:
+    app.dependency_overrides[get_document_validator] = lambda: StubDocumentValidator()
+    client = TestClient(app)
+
+    response = client.post(
+        "/validate-document",
+        data={"documentType": "passport", "countryCode": "GBR"},
+        files={"idDocument": ("passport.png", b"id-bytes", "image/png")},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["isLikelyPassport"] is True
+    assert response.json()["issuingCountryCode"] == "GBR"
 
     app.dependency_overrides.clear()

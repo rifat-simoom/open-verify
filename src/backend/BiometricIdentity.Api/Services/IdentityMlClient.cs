@@ -18,9 +18,10 @@ public sealed class IdentityMlClient(HttpClient httpClient) : IIdentityMlClient
         CancellationToken cancellationToken)
     {
         using var form = new MultipartFormDataContent();
+        form.Add(new StringContent("passport"), "documentType");
         form.Add(CreateFileContent(idDocumentPath), "idDocument", Path.GetFileName(idDocumentPath));
 
-        using var response = await httpClient.PostAsync("/validate-passport", form, cancellationToken);
+        using var response = await httpClient.PostAsync("/validate-document", form, cancellationToken);
         return await ReadJsonResponseAsync<PassportValidationResponse>(response, cancellationToken);
     }
 
