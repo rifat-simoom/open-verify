@@ -18,6 +18,8 @@ class MatcherUnavailableError(Exception):
 
 
 class FaceMatcher(Protocol):
+    """Stable contract for swapping face-match implementations without touching the API layer."""
+
     def match(self, id_document_bytes: bytes, selfie_bytes: bytes) -> MatchOutcome:
         ...
 
@@ -46,5 +48,7 @@ class PassportValidationError(Exception):
 
 
 class PassportValidator(Protocol):
+    """Current document-validation contract; a broader document strategy can replace this later."""
+
     def validate(self, id_document_bytes: bytes) -> PassportValidationOutcome:
         ...

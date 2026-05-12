@@ -4,6 +4,11 @@ using BiometricIdentity.Api.Services.Models;
 
 namespace BiometricIdentity.Api.Services;
 
+/// <summary>
+/// Encapsulates all HTTP calls to the ML service so the backend can evolve from
+/// passport-only validation to document strategy routing without leaking transport
+/// details into the orchestration layer.
+/// </summary>
 public sealed class IdentityMlClient(HttpClient httpClient) : IIdentityMlClient
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);

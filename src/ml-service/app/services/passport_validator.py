@@ -28,6 +28,13 @@ class MrzParseResult:
 
 
 class PassportValidatorService:
+    """Passport-focused validation pipeline.
+
+    Keep this class as a coordinator. As support grows beyond passports, the image
+    quality checks, OCR, MRZ parsing, and policy decisions should move into smaller
+    collaborators that can be recomposed per country and document type.
+    """
+
     def __init__(self) -> None:
         self._confidence_threshold = settings.passport_confidence_threshold
         self._blur_threshold = settings.passport_blur_threshold
@@ -47,6 +54,8 @@ class PassportValidatorService:
         return {"cv2": cv2, "np": np, "pytesseract": pytesseract}
 
     def validate(self, id_document_bytes: bytes) -> PassportValidationOutcome:
+        # This method currently orchestrates the full passport flow. Long term it
+        # should compose reusable signal extractors and a document-specific policy.
         cv2 = self._runtime["cv2"]
         np = self._runtime["np"]
 

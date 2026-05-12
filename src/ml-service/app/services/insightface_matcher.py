@@ -12,6 +12,8 @@ from app.services.face_matcher import (
 
 
 class InsightFaceMatcher:
+    """InsightFace adapter kept behind a small interface so the recognition model can change later."""
+
     def __init__(self) -> None:
         self._threshold = settings.match_threshold
 

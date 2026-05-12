@@ -9,6 +9,11 @@ using PassportValidationModel = BiometricIdentity.Api.Services.Models.PassportVa
 
 namespace BiometricIdentity.Api.Services;
 
+/// <summary>
+/// Orchestrates the verification workflow while keeping the API contract stable.
+/// Future document types or fraud checks should be added as separate steps behind
+/// this service rather than expanding controller logic or changing endpoint shapes.
+/// </summary>
 public sealed class VerificationService(
     AppDbContext dbContext,
     ILocalFileStorage fileStorage,
