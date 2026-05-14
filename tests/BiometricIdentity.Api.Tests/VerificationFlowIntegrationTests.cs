@@ -135,7 +135,7 @@ public sealed class VerificationApiFactory : WebApplicationFactory<Program>
 
             services.Configure<StorageOptions>(options =>
             {
-                options.UploadRoot = Path.Combine(Path.GetTempPath(), "biometric-identity-tests", Guid.NewGuid().ToString("N"));
+                options.UploadRoot = Path.Combine(Path.GetTempPath(), "open-verify-tests", Guid.NewGuid().ToString("N"));
             });
 
             services.AddScoped<IIdentityMlClient, FakeIdentityMlClient>();

@@ -31,7 +31,7 @@ In code, those two API endpoints are:
 
 Main entry point:
 
-- [src/ml-service/app/main.py](/var/www/html/repos/biometric-identity/src/ml-service/app/main.py)
+- [src/ml-service/app/main.py](/var/www/html/repos/open-verify/src/ml-service/app/main.py)
 
 The flow looks like this:
 
@@ -91,7 +91,7 @@ InsightFace is used to answer this question:
 
 Code:
 
-- [src/ml-service/app/services/insightface_matcher.py](/var/www/html/repos/biometric-identity/src/ml-service/app/services/insightface_matcher.py)
+- [src/ml-service/app/services/insightface_matcher.py](/var/www/html/repos/open-verify/src/ml-service/app/services/insightface_matcher.py)
 
 ### Why this was chosen
 
@@ -155,7 +155,7 @@ The service marks a match if the normalized similarity is above a configured thr
 
 Configuration:
 
-- [src/ml-service/app/config.py](/var/www/html/repos/biometric-identity/src/ml-service/app/config.py)
+- [src/ml-service/app/config.py](/var/www/html/repos/open-verify/src/ml-service/app/config.py)
 
 ### Strengths
 
@@ -183,7 +183,7 @@ Tesseract is used to answer this question:
 
 Code:
 
-- [src/ml-service/app/services/passport_validator.py](/var/www/html/repos/biometric-identity/src/ml-service/app/services/passport_validator.py)
+- [src/ml-service/app/services/passport_validator.py](/var/www/html/repos/open-verify/src/ml-service/app/services/passport_validator.py)
 
 ### What is OCR?
 
@@ -268,7 +268,7 @@ This is not a learned model. It is a classic computer vision pipeline.
 
 Code:
 
-- [src/ml-service/app/services/passport_validator.py](/var/www/html/repos/biometric-identity/src/ml-service/app/services/passport_validator.py)
+- [src/ml-service/app/services/passport_validator.py](/var/www/html/repos/open-verify/src/ml-service/app/services/passport_validator.py)
 
 ### Why OpenCV was chosen
 
@@ -459,27 +459,27 @@ This project intentionally stops well before that.
 
 ### API wiring
 
-- [src/ml-service/app/main.py](/var/www/html/repos/biometric-identity/src/ml-service/app/main.py)
+- [src/ml-service/app/main.py](/var/www/html/repos/open-verify/src/ml-service/app/main.py)
 
 ### Face matching
 
-- [src/ml-service/app/services/insightface_matcher.py](/var/www/html/repos/biometric-identity/src/ml-service/app/services/insightface_matcher.py)
+- [src/ml-service/app/services/insightface_matcher.py](/var/www/html/repos/open-verify/src/ml-service/app/services/insightface_matcher.py)
 
 ### Shared output types
 
-- [src/ml-service/app/services/face_matcher.py](/var/www/html/repos/biometric-identity/src/ml-service/app/services/face_matcher.py)
+- [src/ml-service/app/services/face_matcher.py](/var/www/html/repos/open-verify/src/ml-service/app/services/face_matcher.py)
 
 ### Passport validation
 
-- [src/ml-service/app/services/passport_validator.py](/var/www/html/repos/biometric-identity/src/ml-service/app/services/passport_validator.py)
+- [src/ml-service/app/services/passport_validator.py](/var/www/html/repos/open-verify/src/ml-service/app/services/passport_validator.py)
 
 ### Settings
 
-- [src/ml-service/app/config.py](/var/www/html/repos/biometric-identity/src/ml-service/app/config.py)
+- [src/ml-service/app/config.py](/var/www/html/repos/open-verify/src/ml-service/app/config.py)
 
 ### Dependency list
 
-- [src/ml-service/requirements.txt](/var/www/html/repos/biometric-identity/src/ml-service/requirements.txt)
+- [src/ml-service/requirements.txt](/var/www/html/repos/open-verify/src/ml-service/requirements.txt)
 
 ---
 

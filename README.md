@@ -1,4 +1,4 @@
-# Biometric Identity Verification MVP
+# Open Verify
 
 Developer-focused demo platform for validating whether an uploaded image looks like a real passport identity page before verifying whether the passport face matches a selfie.
 
@@ -118,7 +118,7 @@ dotnet run --project src/backend/BiometricIdentity.Api
 Frontend:
 
 ```bash
-cd src/frontend/biometric-identity-ui
+cd src/frontend/open-verify-ui
 npm install
 npm run dev
 ```
@@ -138,7 +138,7 @@ PostgreSQL:
 
 ```bash
 docker run --rm -p 5432:5432 \
-  -e POSTGRES_DB=biometric_identity \
+  -e POSTGRES_DB=open_verify \
   -e POSTGRES_USER=postgres \
   -e POSTGRES_PASSWORD=postgres \
   postgres:17-alpine
@@ -236,7 +236,7 @@ pytest
 Frontend build check:
 
 ```bash
-cd src/frontend/biometric-identity-ui
+cd src/frontend/open-verify-ui
 npm run build
 ```
 

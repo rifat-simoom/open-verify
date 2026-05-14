@@ -2,13 +2,13 @@ services:
   postgres:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: biometric_identity
+      POSTGRES_DB: open_verify
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d biometric_identity"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d open_verify"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -37,7 +37,7 @@ services:
         condition: service_healthy
     environment:
       ASPNETCORE_ENVIRONMENT: Development
-      ConnectionStrings__PostgreSql: Host=postgres;Port=5432;Database=biometric_identity;Username=postgres;Password=postgres
+      ConnectionStrings__PostgreSql: Host=postgres;Port=5432;Database=open_verify;Username=postgres;Password=postgres
       MlService__BaseUrl: http://ml-service:8000
       Storage__UploadRoot: /app/storage/uploads
     volumes:
@@ -45,7 +45,7 @@ services:
 
   frontend:
     build:
-      context: ./src/frontend/biometric-identity-ui
+      context: ./src/frontend/open-verify-ui
       args:
         VITE_API_BASE_URL: ""
     ports:

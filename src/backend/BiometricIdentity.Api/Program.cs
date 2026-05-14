@@ -16,7 +16,7 @@ builder.Services.AddSwaggerGen(options =>
 {
     options.SwaggerDoc("v1", new()
     {
-        Title = "Biometric Identity Verification API",
+        Title = "Open Verify API",
         Version = "v1",
         Description = "Demo API for ID-document to selfie face matching. Do not use real personal documents in development tests."
     });
@@ -32,7 +32,7 @@ builder.Services.AddSwaggerGen(options =>
 if (builder.Environment.IsEnvironment("Testing"))
 {
     builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseInMemoryDatabase("biometric-identity-testing"));
+        options.UseInMemoryDatabase("open-verify-testing"));
 }
 else
 {

@@ -14,7 +14,7 @@ from app.services.insightface_matcher import InsightFaceMatcher
 from app.services.passport_validator import PassportValidatorService
 
 app = FastAPI(
-    title="Biometric Identity ML Service",
+    title="Open Verify ML Service",
     version="1.0.0",
     description=(
         "Demo face matching service for comparing an uploaded ID document face with a selfie. "
