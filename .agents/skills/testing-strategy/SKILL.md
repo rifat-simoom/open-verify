@@ -66,7 +66,7 @@ compatibility: "Requires repository access and the local project toolchains for 
 
 ## Load References
 
-- `tests/BiometricIdentity.Api.Tests/`
+- `tests/OpenVerify.Api.Tests/`
 - `src/ml-service/tests/`
 - `src/frontend/biometric-identity-ui/package.json`
 - `README.md`

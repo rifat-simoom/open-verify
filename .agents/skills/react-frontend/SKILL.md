@@ -71,8 +71,8 @@ compatibility: "Requires the frontend app under `src/frontend/biometric-identity
 
 - `src/frontend/biometric-identity-ui/src/App.tsx`
 - `src/frontend/biometric-identity-ui/src/App.css`
-- `src/backend/BiometricIdentity.Api/Contracts/CreateVerificationResponse.cs`
-- `src/backend/BiometricIdentity.Api/Contracts/VerificationRequestResponse.cs`
+- `src/backend/OpenVerify.Api/Contracts/CreateVerificationResponse.cs`
+- `src/backend/OpenVerify.Api/Contracts/VerificationRequestResponse.cs`
 
 ## Example Requests
 

@@ -33,10 +33,10 @@ compatibility: "Requires repository access. Best for tasks that touch backend or
 
 ## Quick Start
 
-1. Inspect `src/backend/BiometricIdentity.Api/Controllers/VerificationsController.cs`.
-2. Inspect `src/backend/BiometricIdentity.Api/Services/VerificationService.cs`.
+1. Inspect `src/backend/OpenVerify.Api/Controllers/VerificationsController.cs`.
+2. Inspect `src/backend/OpenVerify.Api/Services/VerificationService.cs`.
 3. Check the frontend request payload in `src/frontend/biometric-identity-ui/src/App.tsx`.
-4. Check tests under `tests/BiometricIdentity.Api.Tests/`.
+4. Check tests under `tests/OpenVerify.Api.Tests/`.
 
 ## Workflow
 
@@ -78,12 +78,12 @@ compatibility: "Requires repository access. Best for tasks that touch backend or
 
 ## Load References
 
-- `src/backend/BiometricIdentity.Api/Services/VerificationStatus.cs`
-- `src/backend/BiometricIdentity.Api/Services/VerificationService.cs`
-- `src/backend/BiometricIdentity.Api/Contracts/CreateVerificationResponse.cs`
-- `src/backend/BiometricIdentity.Api/Contracts/VerificationRequestResponse.cs`
-- `tests/BiometricIdentity.Api.Tests/VerificationServiceTests.cs`
-- `tests/BiometricIdentity.Api.Tests/VerificationFlowIntegrationTests.cs`
+- `src/backend/OpenVerify.Api/Services/VerificationStatus.cs`
+- `src/backend/OpenVerify.Api/Services/VerificationService.cs`
+- `src/backend/OpenVerify.Api/Contracts/CreateVerificationResponse.cs`
+- `src/backend/OpenVerify.Api/Contracts/VerificationRequestResponse.cs`
+- `tests/OpenVerify.Api.Tests/VerificationServiceTests.cs`
+- `tests/OpenVerify.Api.Tests/VerificationFlowIntegrationTests.cs`
 
 ## Example Requests
 

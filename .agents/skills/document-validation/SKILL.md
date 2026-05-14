@@ -36,7 +36,7 @@ compatibility: "Requires repository access across the backend and ML service. Be
 1. Inspect `src/ml-service/app/main.py` and `/validate-document`.
 2. Inspect `src/ml-service/app/services/document_validation.py`.
 3. Inspect `src/ml-service/app/services/passport_validator.py`.
-4. Inspect backend handling in `src/backend/BiometricIdentity.Api/Services/VerificationService.cs`.
+4. Inspect backend handling in `src/backend/OpenVerify.Api/Services/VerificationService.cs`.
 
 ## Workflow
 
@@ -75,7 +75,7 @@ compatibility: "Requires repository access across the backend and ML service. Be
 - `src/ml-service/app/services/document_validation.py`
 - `src/ml-service/app/services/passport_validator.py`
 - `src/ml-service/app/services/passport_validation_components.py`
-- `src/backend/BiometricIdentity.Api/Services/VerificationService.cs`
+- `src/backend/OpenVerify.Api/Services/VerificationService.cs`
 - `docs/improvement-backlog.md`
 
 ## Example Requests

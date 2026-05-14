@@ -63,7 +63,7 @@ compatibility: "Requires the .NET solution and backend test project in this repo
 - controller remains a translation layer, not an orchestration layer
 - service logic is testable without the full app
 - new contract fields are mapped through consistently
-- `dotnet test BiometricIdentity.sln` passes
+- `dotnet test OpenVerify.sln` passes
 
 ## Required Result Format
 
@@ -75,11 +75,11 @@ compatibility: "Requires the .NET solution and backend test project in this repo
 
 ## Load References
 
-- `BiometricIdentity.sln`
-- `src/backend/BiometricIdentity.Api/Controllers/`
-- `src/backend/BiometricIdentity.Api/Services/`
-- `src/backend/BiometricIdentity.Api/Data/AppDbContext.cs`
-- `tests/BiometricIdentity.Api.Tests/`
+- `OpenVerify.sln`
+- `src/backend/OpenVerify.Api/Controllers/`
+- `src/backend/OpenVerify.Api/Services/`
+- `src/backend/OpenVerify.Api/Data/AppDbContext.cs`
+- `tests/OpenVerify.Api.Tests/`
 
 ## Example Requests
 

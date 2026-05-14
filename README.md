@@ -112,7 +112,7 @@ Notes:
 Backend:
 
 ```bash
-dotnet run --project src/backend/BiometricIdentity.Api
+dotnet run --project src/backend/OpenVerify.Api
 ```
 
 Frontend:

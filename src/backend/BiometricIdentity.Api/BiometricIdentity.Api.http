@@ -1,6 +1,0 @@
-@BiometricIdentity.Api_HostAddress = http://localhost:5243
-
-GET {{BiometricIdentity.Api_HostAddress}}/weatherforecast/
-Accept: application/json
-
-###

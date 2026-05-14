@@ -85,7 +85,7 @@ compatibility: "Requires repository access. Works best when the task may affect 
 - `README.md`
 - `docs/ml-service-models.md`
 - `docs/improvement-backlog.md`
-- `src/backend/BiometricIdentity.Api/Services/VerificationService.cs`
+- `src/backend/OpenVerify.Api/Services/VerificationService.cs`
 - `src/ml-service/app/main.py`
 - `src/frontend/biometric-identity-ui/src/App.tsx`
 

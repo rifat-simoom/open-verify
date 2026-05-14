@@ -72,7 +72,7 @@ compatibility: "Requires repository access to Dockerfiles, `docker-compose.yml`,
 ## Load References
 
 - `docker-compose.yml`
-- `src/backend/BiometricIdentity.Api/Dockerfile`
+- `src/backend/OpenVerify.Api/Dockerfile`
 - `src/ml-service/Dockerfile`
 - `src/frontend/biometric-identity-ui/Dockerfile`
 - `src/frontend/biometric-identity-ui/nginx.conf`

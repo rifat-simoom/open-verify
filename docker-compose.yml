@@ -29,7 +29,7 @@ services:
   backend:
     build:
       context: .
-      dockerfile: src/backend/BiometricIdentity.Api/Dockerfile
+      dockerfile: src/backend/OpenVerify.Api/Dockerfile
     depends_on:
       postgres:
         condition: service_healthy
